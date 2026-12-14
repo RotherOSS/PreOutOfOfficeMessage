@@ -2,7 +2,9 @@
 # OTOBO is a web-based ticketing system for service organisations.
 # --
 # Copyright (C) 2001-2020 OTRS AG, https://otrs.com/
-# Copyright (C) 2019-2025 Rother OSS GmbH, https://otobo.io/
+# Copyright (C) 2019-2026 Rother OSS GmbH, https://otobo.io/
+# --
+# $origin: otobo - 2c16f9d76716bbfa7716d5dfcdc542a890eb349e - Kernel/System/User.pm
 # --
 # This program is free software: you can redistribute it and/or modify it under
 # the terms of the GNU General Public License as published by the Free Software
@@ -29,6 +31,7 @@ use Crypt::PasswdMD5 qw(apache_md5_crypt unix_md5_crypt);
 
 our @ObjectDependencies = (
     'Kernel::Config',
+    'Kernel::System::AuthSession',
     'Kernel::System::Cache',
     'Kernel::System::CheckItem',
     'Kernel::System::DB',
@@ -819,9 +822,12 @@ sub UserSearch {
 to set users passwords
 
     $UserObject->SetPassword(
-        UserLogin => 'some-login',
-        PW        => 'some-new-password'
+        UserLogin     => 'some-login',
+        PW            => 'some-new-password',
+        KeepSessionID => '1234567890123456',    # optional, keep this session
     );
+
+All existing sessions of the user, except the one given in C<KeepSessionID>, are removed.
 
 =cut
 
@@ -982,6 +988,13 @@ sub SetPassword {
     $Kernel::OM->Get('Kernel::System::Log')->Log(
         Priority => 'notice',
         Message  => "User: '$Param{UserLogin}' changed password successfully!",
+    );
+
+    # Drop existing sessions so a previous login cannot be reused.
+    $Kernel::OM->Get('Kernel::System::AuthSession')->RemoveSessionByUser(
+        UserLogin     => $User{UserLogin},
+        UserType      => 'User',
+        KeepSessionID => $Param{KeepSessionID},
     );
 
     return 1;
